@@ -28,6 +28,12 @@ type Store interface {
 
 	// TryClaim 占位：独立提交。首次写全不可变身份与小审计字段。
 	//
+	// 短租约有界等待契约（E17#4）：若命中状态为 PROCESSING 且剩余租约在有界上限（45s）内，
+	// 实现会阻塞等待至原租约到期+缓冲后做一次二次裁决（期间轮询：原持有者结算→AlreadySettled、
+	// 被第三方续占→AlreadyProcessing、租约过期→内联 CAS 续占 Claimed）；剩余租约超出上限则
+	// 立即返回 AlreadyProcessing；等待期间 ctx 取消或超时返回 ctx.Err()。
+	// 调用方应确保消费链路超时/poll 间隔覆盖租约等待窗口，或通过 ctx 显式约束等待上限。
+	//
 	// LIVE 终止契约（review P1）：TryClaim 只占位——它不调用业务 handler，也不兜底「handler 崩溃后终结」。
 	// 内核仅 own 重放路径的 panic 兜底（replay/scheduler.go 的 defer recover() → MoveToDeadLetterWithToken，
 	// 显式打破「broker 重投 → 再 panic」死循环）；LIVE 投递路径（TryClaim → 服务 handler → MarkSucceeded/MarkFailed）
